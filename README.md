@@ -1,4 +1,4 @@
-# AquaVision Underwater Vision — 0–9 Digit Detection & Gate Ranging (`aquavision-yolo`)
+# AquaVision Underwater Vision — 0–9 Digit Detection & Gate Ranging (`ROVER-YOLO-aquavision`)
 
 面向水下机器人视觉综合考核任务，基于 [AquaVision 水下视觉采集平台](https://green-leaf-55cb.ovo-wxy07.workers.dev/) 并结合**自建多字体水下打印号牌强域随机化合成引擎**（应对真实水下打印数字板的 Sim-to-Real 测试场景），完成：
 1. **必做任务**：0～9 十类水下数字号牌（保留 6/9 下划线特征）的采集、合成增强、分组划分、高分辨率 `YOLO11s@832` 训练、验证集消融对比、独立测试集 & 域外未见字体压力测试与实时推理演示（**>60 FPS**）。
@@ -9,7 +9,7 @@
 ## 一、仓库目录结构
 
 ```text
-aquavision-yolo/
+ROVER-YOLO-aquavision/
 ├── README.md                          # 项目总说明、实验记录与复现命令
 ├── requirements.txt                   # Python 依赖
 ├── .gitignore                         # 排除虚拟环境、缓存、原始大视频与临时目录
