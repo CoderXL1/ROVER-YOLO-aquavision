@@ -141,21 +141,26 @@ def main():
 
             for rank, g in enumerate(gates):
                 x1, y1, x2, y2 = g["box"]
-                color = (0, 255, 140) if rank == 0 else (255, 200, 80)
-                cv2.rectangle(vis, (int(x1), int(y1)), (int(x2), int(y2)), color, 2)
+                # Clean visualization: single 4-corner polygon (no redundant double bbox)
+                # Bright green = nearest (primary) gate; soft cyan = secondary distant gates
+                color = (0, 255, 120) if rank == 0 else (230, 210, 80)
                 if g["kps"] is not None:
                     pts_i = g["kps"].astype(np.int32)
-                    cv2.polylines(vis, [pts_i], True, (0, 230, 255), 2, cv2.LINE_AA)
+                    cv2.polylines(vis, [pts_i], True, color, 3 if rank == 0 else 2, cv2.LINE_AA)
                     for px, py in pts_i:
-                        cv2.circle(vis, (int(px), int(py)), 5, (0, 120, 255), -1)
-                cv2.circle(vis, (int(g["u"]), int(g["v"])), 6, (0, 0, 255), -1)
+                        cv2.circle(vis, (int(px), int(py)), 6 if rank == 0 else 4, (0, 120, 255), -1)
+                        cv2.circle(vis, (int(px), int(py)), 6 if rank == 0 else 4, (255, 255, 255), 1)
+                else:
+                    cv2.rectangle(vis, (int(x1), int(y1)), (int(x2), int(y2)), color, 2)
+                cv2.circle(vis, (int(g["u"]), int(g["v"])), 5, (0, 0, 255), -1)
 
-                lbl = f"Gate {g['conf']:.2f} | Z={g['z']:.2f}m | theta={g['theta']:+.1f}deg"
-                (tw, th), _ = cv2.getTextSize(lbl, cv2.FONT_HERSHEY_SIMPLEX, 0.65, 2)
-                ty = max(th + 10, int(y1) - 4)
+                tag = "PRIMARY" if rank == 0 else f"Gate#{rank+1}"
+                lbl = f"{tag} {g['conf']:.2f} | Z={g['z']:.2f}m | theta={g['theta']:+.1f}deg"
+                (tw, th), _ = cv2.getTextSize(lbl, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 2)
+                ty = max(th + 10, int(y1) - 6)
                 tx = max(8, min(W - tw - 16, int(x1)))
-                cv2.rectangle(vis, (tx, ty - th - 8), (tx + tw + 10, ty + 2), (20, 35, 30), -1)
-                cv2.putText(vis, lbl, (tx + 5, ty - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.65, color, 2, cv2.LINE_AA)
+                cv2.rectangle(vis, (tx, ty - th - 8), (tx + tw + 10, ty + 2), (18, 30, 26), -1)
+                cv2.putText(vis, lbl, (tx + 5, ty - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.62, color, 2, cv2.LINE_AA)
 
             # Center crosshair for visual azimuth reference
             cv2.line(vis, (int(cx), int(cy) - 16), (int(cx), int(cy) + 16), (200, 200, 200), 1)

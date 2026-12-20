@@ -24,13 +24,16 @@ yolo11*.pt
 yolov8*.pt
 datasets/*/images/
 datasets/*/labels/
-optional_gate/dataset/images/
-optional_gate/dataset/labels/
+optional_gate/dataset*/images/
+optional_gate/dataset*/labels/
 
 # Keep curated repo assets, configs, weights, and compact demo videos
 !assets/
 !datasets/digits/data.yaml
+!datasets/digits_v2/data.yaml
+!datasets/digits_v2/data_ood.yaml
 !optional_gate/data.yaml
+!optional_gate/data_v2.yaml
 !weights/best.pt
 !optional_gate/weights/gate_best.pt
 !outputs/digits_demo_full.mp4

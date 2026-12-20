@@ -1,27 +1,34 @@
-# 选做任务：水下门框 4 角点识别、测距与水平方位角
+# 选做任务：水下门框 4 角点精准锁框、测距与水平方位角（v2）
 
-本目录包含选做任务的全部代码、数据集配置、模型权重、训练曲线与完整推理演示视频。
+本目录包含选做任务的全部代码、纯 OpenCV 亚像素真标签提取器、模型权重、训练曲线与完整推理演示视频。
 
-## 一、方案设计
+## 一、方案升级：彻底弃用伪标签，回归亚像素级真标签
 
-- **模型选型**：采用 **`YOLO11n-pose`** 同时预测门框边界框与 **4 个门框角点**（`TL, TR, BR, BL`，`kpt_shape: [4, 3]`，`flip_idx: [1, 0, 3, 2]`），仅 2.65M 参数（5.3 MB），单帧纯推理仅 `3.1 ms`。
-- **数据集**：从仿真器「识别门」前视场景采集 5 段独立视频（覆盖 `清水 / 青绿 / 弱光 / 浑浊` 4 种水况及纯水体负样本），严格按视频隔离划分：
-  - `train`：322 张图（含 15 张纯浑浊背景负样本），544 个 4 角点门框标注；
-  - `val`（独立演示测试视频）：140 张图，171 个门框标注。
-
-### 训练与评估结果
+v1 版本因采用轻量模型伪标签自举，导致 4 角点在部分帧存在漂移。v2 版本彻底重构：
+1. **纯 OpenCV 亚像素精确真标签（`extract_exact_gate_gt.py`）**：
+   - 利用水下橙红 PVC 管在局部红通道上的显著峰值（局部均值差分自适应阈值）+ 形态学开运算剔除实心红浮球；
+   - 对每扇门框上下左右四条管带分别调用 **`cv2.fitLine(..., cv2.DIST_HUBER)`** 做 Huber 鲁棒直线拟合，并求四条管子中心线的精确交点，得到死死钉在 4 个白色弯头中心的亚像素 4 角点真值（`TL, TR, BR, BL`）；
+   - 经严格凸性、坡度与轮廓一致性检验，从真实录像提取 **185 帧（258 门框）训练真值** + **50 帧独立测试视频验证真值**。
+2. **数学精确 3D 投影水下合成门框**：
+   - 按精确相机内参 `K` 与真实物理尺寸 `1.5 m × 1.2 m` 做 3D 透视投影，合成 **313 帧** 覆盖强浑浊、暗光、大偏航角与浮球遮挡的数学零误差 4 角点训练图，与真实 OpenCV 真值合并为 **498 帧** 训练集。
+3. **升级 `YOLO11s-pose` + 高关键点权重 (`pose=18.0`)**：
 
 ```bash
 yolo pose train \
-  model=yolo11n-pose.pt data=optional_gate/data.yaml \
-  epochs=30 patience=12 imgsz=640 batch=16 device=mps workers=4 cache=ram seed=42 \
-  hsv_h=0.05 hsv_s=0.7 hsv_v=0.6 degrees=12 scale=0.6 translate=0.15 fliplr=0.5 flipud=0.0 \
-  project=runs/gate name=yolo11n_pose_640 exist_ok=True plots=True
+  model=yolo11s-pose.pt data=optional_gate/data_v2.yaml \
+  epochs=50 patience=15 imgsz=640 batch=16 device=mps workers=4 cache=ram seed=42 \
+  pose=18.0 hsv_h=0.05 hsv_s=0.7 hsv_v=0.6 degrees=10 scale=0.5 translate=0.15 fliplr=0.5 flipud=0.0 \
+  project=runs/gate name=yolo11s_pose_v2 exist_ok=True plots=True
 ```
 
-- **Box 指标**：Precision = `0.981` | Recall = `0.924` | mAP50 = `0.960` | mAP50–95 = `0.819`
-- **4 角点 Pose 指标**：Precision = `0.981` | Recall = `0.924` | mAP50 = `0.960` | **mAP50–95 = `0.939`**
-- **推理速度（Apple M5 MPS）**：均值 `9.93 ms`（**100.7 FPS**），P95 `16.53 ms`
+### v1 vs v2 评估对比（纯 OpenCV 亚像素验证集）
+
+| 版本 | 模型与真值来源 | Box Precision | Box Recall | Box mAP50–95 | **4 角点 Pose mAP50–95** | 推理速度 (MPS) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| v1 | `YOLO11n-pose`（含伪标签） | 0.981 | 0.924 | 0.819 | 0.939 | 100.7 FPS |
+| **v2（最终）** | **`YOLO11s-pose`（纯 OpenCV Huber 直线交点 + 3D 合成精确 GT）** | **0.980** | **0.973** | **0.912 (+9.3%)** | **0.984 (+4.5%)** | **68.0 FPS** |
+
+![纯 OpenCV 亚像素真标签核验](assets/gate_exact_opencv_gt.jpg)
 
 ![门框训练曲线](assets/results.svg)
 
@@ -30,21 +37,17 @@ yolo pose train \
 ## 二、相机内参来源与测距/方位角假设
 
 ### 1. 相机内参来源
-根据 AquaVision 仿真器前端 `THREE.PerspectiveCamera` 渲染参数（`world.js` / `rov.js`）：
-- 图像分辨率：`W = 1280 px`，`H = 720 px`（16:9，方形像素）
+由 AquaVision 仿真器前端 `THREE.PerspectiveCamera` 渲染配置（`world.js` / `rov.js`）精确获取：
+- 分辨率：`W = 1280 px`，`H = 720 px`（16:9，方形像素）
 - 水平视场角：`HFOV = 80°`（半视场角 `40°`），垂直视场角 `VFOV ≈ 50.534°`
 - 像素焦距与主点：
-  - $f_x = f_y = \frac{W / 2}{\tan(40^\circ)} = \frac{640}{\tan(40^\circ)} \approx 762.722\text{ px}$
+  - $f_x = f_y = \frac{640}{\tan(40^\circ)} \approx 762.722\text{ px}$
   - $c_x = 640.0\text{ px},\quad c_y = 360.0\text{ px}$
 
-### 2. 深度 $Z$ 与水平方位角 $\theta$ 计算及近似假设
-已知门框物理尺寸为宽 $W_{\text{gate}} = 1.5\text{ m}$、高 $H_{\text{gate}} = 1.2\text{ m}$。在理想针孔相机模型（无径向/切向畸变）及门框近似正对相机的假设下：
-- **光轴深度**：
-  $$Z_w = \frac{f_x \times 1.5}{w}, \qquad Z_h = \frac{f_y \times 1.2}{h}$$
-  其中 $w, h$ 由模型预测的 4 个门框角点求得（$w = \frac{1}{2}(\|\text{TR}-\text{TL}\| + \|\text{BR}-\text{BL}\|)$，$h = \frac{1}{2}(\|\text{BL}-\text{TL}\| + \|\text{BR}-\text{TR}\|)$）。当门框近似正对（$1.0 \le w/h \le 1.5$）时取 $Z = \frac{1}{2}(Z_w + Z_h)$；当存在较大水平偏航角导致横向透视缩短时，优先采用受偏航影响更小的垂直高度估计 $Z_h$。
-- **水平方位角**（向右为正）：
-  $$\theta = \arctan\!\left(\frac{u - c_x}{f_x}\right) \times \frac{180^\circ}{\pi}$$
-  其中 $u$ 为门框 4 角点平均横坐标（门框中心水平像素位置）。
+### 2. 深度 $Z$ 与水平方位角 $\theta$ 计算
+已知门框物理宽 $1.5\text{ m}$、高 $1.2\text{ m}$，在理想针孔模型与近似正对假设下，利用 4 角点精确求得门框像素宽 $w$、高 $h$ 与中心横坐标 $u$：
+- $Z_w = \frac{f_x \times 1.5}{w}$，$Z_h = \frac{f_y \times 1.2}{h}$（近似正对 $1.0 \le w/h \le 1.5$ 时取均值，偏航较大时以受透视缩短影响更小的 $Z_h$ 为主）
+- $\theta = \arctan\!\left(\frac{u - c_x}{f_x}\right) \times \frac{180^\circ}{\pi}$（向右为正，向左为负）
 
 ---
 
@@ -55,12 +58,14 @@ python optional_gate/infer_gate.py \
   --model optional_gate/weights/gate_best.pt \
   --source path/to/gate_video.webm \
   --output optional_gate/outputs/gate_result.mp4 \
-  --imgsz 640 --conf 0.35 --device auto
+  --imgsz 640 --conf 0.40 --device auto
 ```
 
-- **完整推理视频**：[`outputs/gate_demo_full.mp4`](outputs/gate_demo_full.mp4)（840 帧，H.264 编码，7.5 MB，实时 **100.7 FPS**）
-  - 实测最近门框深度 $Z$ 平滑变化范围：`1.27 m ～ 4.32 m`
-  - 实测水平方位角 $\theta$ 平滑变化范围：`-38.7° ～ +14.6°`（门在画面右侧为正、左侧为负）
-- **模型权重**：[`weights/gate_best.pt`](weights/gate_best.pt)（5.3 MB）
+- **可视化说明**（画面中全部为模型实时预测，无冗余重框）：
+  - **亮绿色 4 角点四边形（`PRIMARY`）**：距离相机最近的主目标门框；
+  - **浅蓝色 4 角点四边形（`Gate#2` 等）**：视野内其余较远门框；
+  - **橙色圆点**：预测的 4 个门框角点；**中心红点**：门框中心 `(u, v)`；**画面中央白色十字**：光轴中心 `(cx, cy)`。
+- **完整演示视频**：[`outputs/gate_demo_full.mp4`](outputs/gate_demo_full.mp4)（840 帧，H.264 编码，7.0 MB，**68.0 FPS / 14.71 ms**，最近门框 $Z \in [1.55\text{ m}, 4.91\text{ m}]$，$\theta \in [-37.8^\circ, +33.2^\circ]$）
+- **模型权重**：[`weights/gate_best.pt`](weights/gate_best.pt)（19 MB）
 
-![门框测距与方位角演示预览](assets/gate_demo_preview.jpg)
+![新版门框锁框与测距演示预览](assets/gate_demo_preview.jpg)

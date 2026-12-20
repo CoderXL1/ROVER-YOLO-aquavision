@@ -35,7 +35,7 @@ def main():
     ap.add_argument("--model", default="weights/best.pt", help="Path to YOLO weights")
     ap.add_argument("--source", required=True, help="Input video path or camera index (e.g. 0)")
     ap.add_argument("--output", default="", help="Optional output video path (.mp4)")
-    ap.add_argument("--imgsz", type=int, default=640, help="Inference image size")
+    ap.add_argument("--imgsz", type=int, default=832, help="Inference image size (default 832 for small-digit accuracy at >60 FPS)")
     ap.add_argument("--conf", type=float, default=0.35, help="Confidence threshold")
     ap.add_argument("--iou", type=float, default=0.45, help="NMS IoU threshold")
     ap.add_argument("--device", default="auto", help="auto | mps | cpu | 0")
