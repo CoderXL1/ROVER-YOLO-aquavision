@@ -1,0 +1,37 @@
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local caches & OS files
+.DS_Store
+.ipynb_checkpoints/
+*.cache
+.matplotlib/
+
+# Secrets & credentials
+.env
+*.key
+*.pem
+
+# Large raw videos, intermediate work dirs, base pretrained weights & full run dumps
+raw_videos/
+work/
+runs/
+yolo11*.pt
+yolov8*.pt
+datasets/*/images/
+datasets/*/labels/
+optional_gate/dataset/images/
+optional_gate/dataset/labels/
+
+# Keep curated repo assets, configs, weights, and compact demo videos
+!assets/
+!datasets/digits/data.yaml
+!optional_gate/data.yaml
+!weights/best.pt
+!optional_gate/weights/gate_best.pt
+!outputs/digits_demo_full.mp4
+!optional_gate/outputs/gate_demo_full.mp4

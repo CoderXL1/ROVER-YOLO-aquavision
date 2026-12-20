@@ -1,0 +1,10 @@
+# AquaVision Underwater Gate 4-Corner Pose Dataset (Optional Task)
+path: optional_gate/dataset
+train: images/train
+val: images/val
+
+kpt_shape: [4, 3]
+flip_idx: [1, 0, 3, 2]
+
+names:
+  0: gate

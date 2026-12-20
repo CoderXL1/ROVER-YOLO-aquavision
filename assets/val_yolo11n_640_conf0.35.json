@@ -1,0 +1,96 @@
+{
+  "model": "runs/detect/runs/digits/yolo11n_640/weights/best.pt",
+  "split": "val",
+  "imgsz": 640,
+  "conf": 0.35,
+  "iou_match": 0.5,
+  "device": "mps",
+  "num_images": 121,
+  "official_metrics": {
+    "precision": 0.9351400998214949,
+    "recall": 0.941131924510203,
+    "mAP50": 0.9930052417006408,
+    "mAP50_95": 0.9008757188744085
+  },
+  "latency": {
+    "mean_ms": 9.1,
+    "p95_ms": 13.84,
+    "fps": 109.9
+  },
+  "per_class": {
+    "0": {
+      "gt": 19,
+      "tp": 18,
+      "miscls": 0,
+      "fn": 1,
+      "fp": 0
+    },
+    "1": {
+      "gt": 11,
+      "tp": 8,
+      "miscls": 1,
+      "fn": 2,
+      "fp": 0
+    },
+    "2": {
+      "gt": 8,
+      "tp": 8,
+      "miscls": 0,
+      "fn": 0,
+      "fp": 0
+    },
+    "3": {
+      "gt": 10,
+      "tp": 10,
+      "miscls": 0,
+      "fn": 0,
+      "fp": 0
+    },
+    "4": {
+      "gt": 11,
+      "tp": 11,
+      "miscls": 0,
+      "fn": 0,
+      "fp": 1
+    },
+    "5": {
+      "gt": 16,
+      "tp": 16,
+      "miscls": 0,
+      "fn": 0,
+      "fp": 2
+    },
+    "6": {
+      "gt": 16,
+      "tp": 15,
+      "miscls": 0,
+      "fn": 1,
+      "fp": 0
+    },
+    "7": {
+      "gt": 10,
+      "tp": 10,
+      "miscls": 0,
+      "fn": 0,
+      "fp": 1
+    },
+    "8": {
+      "gt": 9,
+      "tp": 6,
+      "miscls": 1,
+      "fn": 2,
+      "fp": 0
+    },
+    "9": {
+      "gt": 15,
+      "tp": 15,
+      "miscls": 0,
+      "fn": 0,
+      "fp": 0
+    }
+  },
+  "confusions": {
+    "8->6": 1,
+    "1->7": 1
+  }
+}
