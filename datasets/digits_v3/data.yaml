@@ -1,0 +1,17 @@
+# AquaVision v3: Simulator Real + True-3D Oblique/180-deg/Overcast Hardening
+path: datasets/digits_v3
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: "0"
+  1: "1"
+  2: "2"
+  3: "3"
+  4: "4"
+  5: "5"
+  6: "6"
+  7: "7"
+  8: "8"
+  9: "9"

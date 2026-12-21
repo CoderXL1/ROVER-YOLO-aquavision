@@ -18,6 +18,7 @@ __pycache__/
 
 # Large raw videos, intermediate work dirs, base pretrained weights & full run dumps
 raw_videos/
+sim_stress_test/
 work/
 runs/
 yolo11*.pt
@@ -37,4 +38,5 @@ optional_gate/dataset*/labels/
 !weights/best.pt
 !optional_gate/weights/gate_best.pt
 !outputs/digits_demo_full.mp4
+!outputs/digits_demo_oblique_stress.mp4
 !optional_gate/outputs/gate_demo_full.mp4
