@@ -54,12 +54,17 @@ yolo pose train \
 ## 三、推理命令与完整演示视频
 
 ```bash
+# 默认启用 ROI 内 Huber 管线亚像素吸附 + 速度自适应时序跟踪平滑（传 --raw 可关闭以对比纯 YOLO 原始输出）
 python optional_gate/infer_gate.py \
   --model optional_gate/weights/gate_best.pt \
   --source path/to/gate_video.webm \
   --output optional_gate/outputs/gate_result.mp4 \
-  --imgsz 640 --conf 0.40 --device auto
+  --imgsz 640 --conf 0.35 --device auto
 ```
+
+- **部署后处理稳定性对比（`gate_demo_raw.webm` 全程 840 帧，1280×720 原图角点抖动实测）**：
+  - 纯 `YOLO11s-pose` (`--raw`)：`P50 = 2.39 px`，`P95 = 19.17 px`，`Max = 31.47 px`，`>10 px` 跳变 **74 次**，闪断 16 次；
+  - **默认 `HUBER+SMOOTH`**：`P50 = 1.50 px`，**`P95 = 3.03 px (-84%)`**，**`Max = 3.81 px (-88%)`**，**`>10 px` 跳变 0 次**，闪断降至 5 次（实时 42.1 FPS，离线定量指标仍严格基于纯模型原始输出）。
 
 - **可视化说明**（画面中全部为模型实时预测，无冗余重框）：
   - **亮绿色 4 角点四边形（`PRIMARY`）**：距离相机最近的主目标门框；

@@ -191,7 +191,7 @@ python scripts/eval_digits.py \
 ## 七、完整推理程序与演示视频
 
 ```bash
-# 对任意未知测试视频运行实时推理（默认 imgsz=832，自动选择 CUDA/MPS/CPU）
+# 对任意未知测试视频运行实时推理（默认启用轻量时序跟踪平滑；传 --raw 可关闭以查看纯单帧原始输出）
 python infer_video.py \
   --model weights/best.pt \
   --source path/to/test_video.webm \
