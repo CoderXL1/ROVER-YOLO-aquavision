@@ -75,8 +75,8 @@ python optional_gate/infer_gate.py \
   - **亮绿色 4 角点四边形（`PRIMARY`）**：距离相机最近的主目标门框；
   - **浅蓝色 4 角点四边形（`Gate#2` 等）**：视野内其余较远门框；
   - **橙色圆点**：预测的 4 个门框角点；**中心红点**：门框中心 `(u, v)`；**画面中央白色十字**：光轴中心 `(cx, cy)`。
-- **完整演示视频**：[`outputs/gate_demo_full.mp4`](outputs/gate_demo_full.mp4)（840 帧，H.264 编码，7.0 MB，**68.0 FPS / 14.71 ms**，最近门框 $Z \in [1.55\text{ m}, 4.91\text{ m}]$，$\theta \in [-37.8^\circ, +33.2^\circ]$）
+- **完整演示视频**：[`outputs/gate_demo_full.mp4`](outputs/gate_demo_full.mp4)（840 帧，H.264 编码，6.9 MB，默认 `HUBER+SMOOTH` **51.2 FPS / 19.52 ms**，纯单帧 `--raw` **58.8 FPS**，最近门框 $Z \in [2.08\text{ m}, 5.60\text{ m}]$，$\theta \in [-32.9^\circ, +15.1^\circ]$）
 - **对应无标注原始测试视频**：[`../raw_test_videos/gate_demo_raw.webm`](../raw_test_videos/gate_demo_raw.webm)（可用于其他模型横向对比或复现）
-- **模型权重**：[`weights/gate_best.pt`](weights/gate_best.pt)（19 MB）
+- **模型权重**：[`weights/gate_best.pt`](weights/gate_best.pt)（18.3 MB）
 
 ![新版门框锁框与测距演示预览](assets/gate_demo_preview.jpg)
