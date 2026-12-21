@@ -13,7 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ROOT = Path("/Users/leoxia/.gemini/antigravity/scratch/aquavision-yolo")
+ROOT = Path(__file__).resolve().parent.parent
 VIDEO_DIR = ROOT / "raw_videos" / "gates"
 DS_DIR = ROOT / "optional_gate" / "dataset_v2"
 ASSETS_DIR = ROOT / "optional_gate" / "assets"

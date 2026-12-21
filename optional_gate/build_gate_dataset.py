@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
-ROOT = Path("/Users/leoxia/.gemini/antigravity/scratch/aquavision-yolo")
+ROOT = Path(__file__).resolve().parent.parent
 VIDEO_DIR = ROOT / "raw_videos" / "gates"
 SEED_MODEL = ROOT / "runs" / "pose" / "work" / "gate_localizer" / "v1" / "weights" / "best.pt"
 DS_DIR = ROOT / "optional_gate" / "dataset"

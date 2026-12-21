@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ROOT = Path("/Users/leoxia/.gemini/antigravity/scratch/aquavision-yolo")
+ROOT = Path(__file__).resolve().parent.parent
 TRACK_DIR = ROOT / "work" / "tracks"
 DS_DIR = ROOT / "datasets" / "digits"
 ASSETS_DIR = ROOT / "assets"

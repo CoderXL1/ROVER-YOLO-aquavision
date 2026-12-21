@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path("/Users/leoxia/.gemini/antigravity/scratch/aquavision-yolo")
+ROOT = Path(__file__).resolve().parent.parent
 ORIG_DS = ROOT / "datasets" / "digits"
 V2_DS = ROOT / "datasets" / "digits_v2"
 ASSETS = ROOT / "assets"

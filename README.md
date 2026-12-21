@@ -15,29 +15,38 @@ ROVER-YOLO-aquavision/
 ├── .gitignore                         # 排除虚拟环境、缓存、原始大视频与临时目录
 ├── infer_video.py                     # 必做任务：实时视频/摄像头推理脚本（默认 imgsz=832，自动 MPS/CUDA/CPU）
 ├── weights/
-│   └── best.pt                        # 最终锁定数字检测权重（YOLO11s@832 v2, 18.4 MB）
+│   └── best.pt                        # 最终锁定数字检测权重（YOLO11s@832 v3, 18.3 MB）
 ├── outputs/
-│   └── digits_demo_full.mp4           # 完整推理演示视频（1,096 帧, H.264）
+│   ├── digits_demo_full.mp4           # 主完整推理演示视频（1,096 帧, H.264 10.5 MB）
+│   └── digits_demo_oblique_stress.mp4 # 多视角/多能见度倾斜压力测试完整视频（1,502 帧, H.264 12.4 MB）
+├── raw_test_videos/                   # 与演示视频一一对应的无标注原始测试视频（供横向对比评测）
+│   ├── digits_demo_raw.webm           # 对应 digits_demo_full.mp4 (21.8 MB)
+│   ├── digits_oblique_stress_raw.mp4  # 对应 digits_demo_oblique_stress.mp4 (12.3 MB)
+│   └── gate_demo_raw.webm             # 对应 optional_gate/outputs/gate_demo_full.mp4 (16.7 MB)
 ├── datasets/
 │   ├── digits/data.yaml               # 纯仿真基准数据集配置
-│   └── digits_v2/
-│       ├── data.yaml                  # v2 混合数据集配置（仿真 + 13 字体水下域随机化）
-│       └── data_ood.yaml              # 未见字体 + 360° 极端域外压力测试集配置
+│   ├── digits_v2/
+│   │   ├── data.yaml                  # v2 混合数据集配置（仿真 + 13 字体水下域随机化）
+│   │   └── data_ood.yaml              # 未见字体 + 360° 极端域外压力测试集配置
+│   └── digits_v3/
+│       └── data.yaml                  # v3 最终强化数据集配置（仿真 + 真 3D 俯仰/弱光/180° 投影）
 ├── scripts/
 │   ├── bootstrap_plate_seed.py        # 阶段一：清晰/常规水况号牌几何种子提取
 │   ├── track_and_export_sheets.py     # 阶段二：全帧跟踪与人工逐轨迹核验图谱生成
 │   ├── build_digit_dataset.py         # 阶段三：按录像严格分组划分与去重构建仿真数据集
 │   ├── generate_synthetic_digits.py   # 阶段四：多字体/360°/水波折射/浑浊退化水下数字板合成引擎
-│   └── eval_digits.py                 # 独立定量评估（总体指标 + 0–9 逐类 TP/Miscls/FN/FP + 时延）
+│   ├── generate_sim_oblique_v3.py     # 阶段五：真 3D 俯仰/弱光/180° 仿真强化合成引擎
+│   └── eval_digits.py                 # 独立定量评估（总体指标 + 0–9 逐类统计 + 工作阈值混淆矩阵 + 时延）
 ├── assets/
 │   ├── digit_label_examples.jpg       # 仿真器多水况、多目标与 6/9 下划线标注示例
 │   ├── synth_dr_examples.jpg          # 自建水下打印号牌强域随机化合成训练样本示例
+│   ├── sim3d_v3_examples.jpg          # 真 3D 俯仰/弱光/180° 仿真强化样本示例
 │   ├── ood_stress_examples.jpg        # 未见字体 + 360° + 强水波域外压力测试样本示例
 │   ├── digit_error_cases.jpg          # 测试集典型错误案例可视化
 │   └── digits/
-│       ├── results.svg                # v2 训练/验证损失与 mAP 曲线
-│       ├── args.yaml                  # v2 最终训练配置
-│       ├── confusion_matrix.svg       # 独立测试集混淆矩阵
+│       ├── results.svg                # v3 训练/验证损失与 mAP 曲线
+│       ├── args.yaml                  # v3 最终训练配置
+│       ├── confusion_matrix.png       # 独立测试集工作阈值混淆矩阵（conf=0.35, IoU=0.50）
 │       ├── BoxPR_curve.svg            # PR 曲线
 │       └── demo_video_preview.jpg     # 完整推理演示视频关键帧拼图
 └── optional_gate/                     # 选做任务：门框 4 角点精准锁框、测距与方位角
@@ -174,6 +183,8 @@ python scripts/eval_digits.py \
 ![独立测试集混淆矩阵](assets/digits/confusion_matrix.png)
 
 ![典型错误案例](assets/digit_error_cases.jpg)
+
+> **错误案例说明**：图中左上格为真实错分类（号牌 `5` 在画幅底边被截断超过 50% 后以低置信度 `0.42` 误判为 `4`）；其余 5 格标为 `FP` 的红框（`3 (0.86)`、`8 (0.69)`、`1 (0.81/0.86)`、`9 (0.88)`）实际均为模型正确检出的真实号牌（因早期种子轨迹跟踪在极少数单帧存在漏跟而被保守计入 FP），说明模型实际精确率高于表格保守统计值。
 
 ---
 

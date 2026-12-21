@@ -6,9 +6,9 @@ import cv2
 import numpy as np
 from pathlib import Path
 
-ROOT = Path("/Users/leoxia/.gemini/antigravity/scratch/aquavision-yolo")
+ROOT = Path(__file__).resolve().parent.parent
 SEED_DIR = ROOT / "work" / "plate_seed"
-SCRATCH = Path("/Users/leoxia/.gemini/antigravity/brain/3a3341eb-5b1a-403f-ace8-2860639bb936/scratch")
+SCRATCH = ROOT / "work" / "debug"
 
 
 def detect_plates_strict(frame):

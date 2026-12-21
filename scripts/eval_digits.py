@@ -53,6 +53,7 @@ def main():
     ap.add_argument("--iou-match", type=float, default=0.50)
     ap.add_argument("--device", default="mps")
     ap.add_argument("--out-json", default="assets/eval_report.json")
+    ap.add_argument("--cm-out", default="", help="Optional path to save operating-threshold confusion matrix PNG")
     ap.add_argument("--error-grid", default="")
     ap.add_argument("--val-project", default="runs/eval")
     ap.add_argument("--val-name", default="eval_run")
@@ -210,6 +211,49 @@ def main():
     }
     Path(args.out_json).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out_json).write_text(json.dumps(report, indent=2, ensure_ascii=False))
+
+    if args.cm_out:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        cm = np.zeros((11, 11), dtype=int)
+        for c in range(10):
+            s = per_class[c]
+            cm[c, c] = s["tp"]
+            cm[10, c] = s["fn"]
+            cm[c, 10] = s["fp"]
+        for pair, cnt in confusions.items():
+            gt_c, pr_c = map(int, pair.split("->"))
+            cm[pr_c, gt_c] += cnt
+        labels = [str(i) for i in range(10)] + ["background"]
+        fig, ax = plt.subplots(figsize=(9.5, 8.2), dpi=180)
+        im = ax.imshow(cm, cmap="Blues", vmin=0, vmax=max(55, int(cm.max())))
+        ax.set_xticks(range(11)); ax.set_yticks(range(11))
+        ax.set_xticklabels(labels, fontsize=10); ax.set_yticklabels(labels, fontsize=10)
+        ax.set_xlabel("True Class", fontsize=12, fontweight="bold")
+        ax.set_ylabel("Predicted Class", fontsize=12, fontweight="bold")
+        tot_gt = sum(per_class[c]["gt"] for c in range(10))
+        tot_tp = sum(per_class[c]["tp"] for c in range(10))
+        tot_mc = sum(per_class[c]["miscls"] for c in range(10))
+        tot_fn = sum(per_class[c]["fn"] for c in range(10))
+        tot_fp = sum(per_class[c]["fp"] for c in range(10))
+        ax.set_title(
+            f"Confusion Matrix (conf={args.conf}, IoU={args.iou_match})\n"
+            f"Total GT={tot_gt} | TP={tot_tp} ({tot_tp/max(tot_gt,1)*100:.1f}%) | Miscls={tot_mc} | FN={tot_fn} | FP={tot_fp}",
+            fontsize=11, pad=12,
+        )
+        thresh = cm.max() * 0.5
+        for i in range(11):
+            for j in range(11):
+                if cm[i, j] > 0:
+                    ax.text(j, i, str(cm[i, j]), ha="center", va="center",
+                            color="white" if cm[i, j] > thresh else "#1a2b24",
+                            fontsize=10, fontweight="bold" if i == j else "normal")
+        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+        plt.tight_layout()
+        Path(args.cm_out).parent.mkdir(parents=True, exist_ok=True)
+        plt.savefig(args.cm_out, dpi=180)
+        plt.close(fig)
 
     print(f"\n=== Evaluation [{args.split.upper()}] {args.model} (imgsz={args.imgsz}, conf={args.conf}, iou={args.iou_match}) ===")
     print(f"Official: P={official['precision']:.4f}, R={official['recall']:.4f}, mAP50={official['mAP50']:.4f}, mAP50-95={official['mAP50_95']:.4f}")
