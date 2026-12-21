@@ -171,7 +171,7 @@ python scripts/eval_digits.py \
 
 - **`1 / 4 / 6 / 8` 四类全部达 `100.0%` 召回（零漏检、零错分）**；**`6 ↔ 9` 保持 0 混淆**。
 
-![独立测试集混淆矩阵](assets/digits/confusion_matrix.svg)
+![独立测试集混淆矩阵](assets/digits/confusion_matrix.png)
 
 ![典型错误案例](assets/digit_error_cases.jpg)
 
