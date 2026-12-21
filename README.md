@@ -189,7 +189,9 @@ python infer_video.py \
 ```
 
 - **主完整推理视频**：[`outputs/digits_demo_full.mp4`](outputs/digits_demo_full.mp4)（1,096 帧，H.264 10 MB，实时 **64.5 FPS**，0–9 全部稳定检出，含 **268 帧多数字同框**）
+  - 对应无标注原始测试视频：[`raw_test_videos/digits_demo_raw.webm`](raw_test_videos/digits_demo_raw.webm)（可直接用于横向对比评测或一键复现）
 - **多视角/多能见度倾斜压力测试完整视频**：[`outputs/digits_demo_oblique_stress.mp4`](outputs/digits_demo_oblique_stress.mp4)（1,502 帧，H.264 12 MB，连续展示未参与训练的 **前视清水斜看 → 前视浑浊斜看 → 下视大俯仰弱光 → 下视倾斜 + 180° 倒看** 全过程实时推理）
+  - 对应无标注原始测试视频：[`raw_test_videos/digits_oblique_stress_raw.mp4`](raw_test_videos/digits_oblique_stress_raw.mp4)（逐帧对齐、无任何画框叠加）
 
 ![完整推理演示视频预览](assets/digits/demo_video_preview.jpg)
 
