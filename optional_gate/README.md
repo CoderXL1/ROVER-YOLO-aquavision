@@ -1,34 +1,38 @@
-# 选做任务：水下门框 4 角点精准锁框、测距与水平方位角（v2）
+# 选做任务：水下门框 4 角点精准锁框、测距与水平方位角（v3：5 类局部弯头角点检测）
 
-本目录包含选做任务的全部代码、纯 OpenCV 亚像素真标签提取器、模型权重、训练曲线与完整推理演示视频。
+本目录包含选做任务的全部代码、纯 OpenCV 亚像素真标签提取器、5 类局部弯头角点数据集构建脚本、模型权重、训练曲线与完整推理演示视频。
 
-## 一、方案升级：彻底弃用伪标签，回归亚像素级真标签
+## 一、从 `YOLO-Pose` 到 5 类局部弯头角点检测的架构升级（根治单帧角点漂移）
 
-v1 版本因采用轻量模型伪标签自举，导致 4 角点在部分帧存在漂移。v2 版本彻底重构：
 1. **纯 OpenCV 亚像素精确真标签（`extract_exact_gate_gt.py`）**：
    - 利用水下橙红 PVC 管在局部红通道上的显著峰值（局部均值差分自适应阈值）+ 形态学开运算剔除实心红浮球；
    - 对每扇门框上下左右四条管带分别调用 **`cv2.fitLine(..., cv2.DIST_HUBER)`** 做 Huber 鲁棒直线拟合，并求四条管子中心线的精确交点，得到死死钉在 4 个白色弯头中心的亚像素 4 角点真值（`TL, TR, BR, BL`）；
-   - 经严格凸性、坡度与轮廓一致性检验，从真实录像提取 **185 帧（258 门框）训练真值** + **50 帧独立测试视频验证真值**。
-2. **数学精确 3D 投影水下合成门框**：
-   - 按精确相机内参 `K` 与真实物理尺寸 `1.5 m × 1.2 m` 做 3D 透视投影，合成 **313 帧** 覆盖强浑浊、暗光、大偏航角与浮球遮挡的数学零误差 4 角点训练图，与真实 OpenCV 真值合并为 **498 帧** 训练集。
-3. **升级 `YOLO11s-pose` + 高关键点权重 (`pose=18.0`)**：
+   - 与按精确相机内参 `K` 3D 透视投影合成的 313 帧水下样本合并为 **498 帧训练集 + 50 帧纯 OpenCV 独立验证集**。
+2. **为什么重训为 5 类局部弯头角点模型（`build_corner_dataset.py`）**：
+   - `YOLO11s-pose` 依赖空心门框中心（仅水体像素）的 P4/P5 网格（stride 16/32）远距离回归约 250 px 外的 4 个角点，一旦中心跨网格或切尺度，**单帧原始角点即出现 10–31 px 跳变**（验证集单帧中位误差高达 `12.22 px`）；
+   - 将每个门框的 4 个白色 PVC 弯头拆分为独立小目标局部框（`0: gate, 1: corner_tl, 2: corner_tr, 3: corner_br, 4: corner_bl`，框尺寸为门框尺度的 16%），让 P3 高分辨率特征图（stride 8）**在弯头本地直接定位**，推理时取 4 个弯头框中心组装 4 角点（3 角点时用平行四边形几何精确补全第 4 点）。
+3. **训练命令（严格关闭左右/上下翻转 `fliplr=0.0 flipud=0.0`，保护 TL/TR/BR/BL 语义）**：
 
 ```bash
-yolo pose train \
-  model=yolo11s-pose.pt data=optional_gate/data_v2.yaml \
-  epochs=50 patience=15 imgsz=640 batch=16 device=mps workers=4 cache=ram seed=42 \
-  pose=18.0 hsv_h=0.05 hsv_s=0.7 hsv_v=0.6 degrees=10 scale=0.5 translate=0.15 fliplr=0.5 flipud=0.0 \
-  project=runs/gate name=yolo11s_pose_v2 exist_ok=True plots=True
+yolo detect train \
+  model=yolo11s.pt data=optional_gate/data_corners.yaml \
+  epochs=35 patience=12 imgsz=640 batch=16 device=mps workers=4 cache=ram seed=42 deterministic=False \
+  fliplr=0.0 flipud=0.0 degrees=10 scale=0.5 translate=0.15 hsv_h=0.05 hsv_s=0.7 hsv_v=0.6 \
+  project=runs/gate name=yolo11s_corners_640 exist_ok=True plots=True
 ```
 
-### v1 vs v2 评估对比（纯 OpenCV 亚像素验证集）
+### 纯单帧 (`--raw`，零 CV 吸附 / 零时序平滑) 架构对比实测
 
-| 版本 | 模型与真值来源 | Box Precision | Box Recall | Box mAP50–95 | **4 角点 Pose mAP50–95** | 推理速度 (MPS) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| v1 | `YOLO11n-pose`（含伪标签） | 0.981 | 0.924 | 0.819 | 0.939 | 100.7 FPS |
-| **v2（最终）** | **`YOLO11s-pose`（纯 OpenCV Huber 直线交点 + 3D 合成精确 GT）** | **0.980** | **0.973** | **0.912 (+9.3%)** | **0.984 (+4.5%)** | **68.0 FPS** |
+| 模型架构（均为纯单帧 `--raw` 原始输出） | 验证集 4 角点均值误差 | **验证集 4 角点中位误差 (P50)** | 视频帧间抖动 P50 | **视频帧间抖动 P95** | `>5 px` 跳变次数 | 单帧 FPS (MPS) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| v2: `YOLO11s-pose`（中心远距回归） | 13.05 px | 12.22 px | 1.50 px | 12.40 px | 178 | 90.3 FPS |
+| **v3: 5 类局部弯头 `YOLO11s`（当前最终）** | **5.36 px (-59%)** | **1.38 px (-89%, 9× 精度提升)** | **0.86 px (-43%)** | **4.59 px (-63%)** | **38 (-79%)** | **58.8 FPS** |
+
+- **5 类验证集检测指标（50 图 / 250 实例）**：`gate` Box mAP50 = **`0.997`** / mAP50–95 = **`0.929`**；`corner_br` mAP50 = `0.993`、`corner_bl` mAP50 = `0.979`、`corner_tr` mAP50 = `0.821`、`corner_tl` mAP50 = `0.722`（顶部弯头偶受悬吊红浮球遮挡，推理端由 3 角点平行四边形几何补全）。
 
 ![纯 OpenCV 亚像素真标签核验](assets/gate_exact_opencv_gt.jpg)
+
+![5 类局部弯头角点标签核验](assets/gate_corner_labels_check.jpg)
 
 ![门框训练曲线](assets/results.svg)
 
@@ -54,17 +58,18 @@ yolo pose train \
 ## 三、推理命令与完整演示视频
 
 ```bash
-# 默认启用 ROI 内 Huber 管线亚像素吸附 + 速度自适应时序跟踪平滑（传 --raw 可关闭以对比纯 YOLO 原始输出）
+# 默认启用 ROI 内 Huber 管线亚像素吸附 + 速度自适应时序跟踪平滑（传 --raw 可关闭，查看纯单帧 5 类局部角点输出）
 python optional_gate/infer_gate.py \
   --model optional_gate/weights/gate_best.pt \
   --source path/to/gate_video.webm \
   --output optional_gate/outputs/gate_result.mp4 \
-  --imgsz 640 --conf 0.35 --device auto
+  --imgsz 640 --conf 0.25 --device auto
 ```
 
-- **部署后处理稳定性对比（`gate_demo_raw.webm` 全程 840 帧，1280×720 原图角点抖动实测）**：
-  - 纯 `YOLO11s-pose` (`--raw`)：`P50 = 2.39 px`，`P95 = 19.17 px`，`Max = 31.47 px`，`>10 px` 跳变 **74 次**，闪断 16 次；
-  - **默认 `HUBER+SMOOTH`**：`P50 = 1.50 px`，**`P95 = 3.03 px (-84%)`**，**`Max = 3.81 px (-88%)`**，**`>10 px` 跳变 0 次**，闪断降至 5 次（实时 42.1 FPS，离线定量指标仍严格基于纯模型原始输出）。
+- **全流程稳定性实测（`gate_demo_raw.webm` 全程 840 帧，1280×720 原图角点帧间抖动）**：
+  - 旧 `YOLO11s-pose` (`--raw`)：`P50 = 1.50 px`，`P95 = 12.40 px`，`Max = 31.47 px`，`>10 px` 跳变 **67 次**，`>5 px` 跳变 **178 次**；
+  - **新 5 类局部弯头 `YOLO11s` (`--raw` 纯单帧)**：`P50 = 0.86 px`，**`P95 = 4.59 px (-63%)`**，`>5 px` 跳变降至 **38 次 (-79%)**（**58.8 FPS**）；
+  - **新 5 类局部弯头 `YOLO11s` + 默认 `HUBER+SMOOTH`**：**`P50 = 0.48 px`**，**`P95 = 2.53 px`**，**`Max = 4.15 px`**，**`>10 px` 与 `>5 px` 跳变均为 0 次**。
 
 - **可视化说明**（画面中全部为模型实时预测，无冗余重框）：
   - **亮绿色 4 角点四边形（`PRIMARY`）**：距离相机最近的主目标门框；

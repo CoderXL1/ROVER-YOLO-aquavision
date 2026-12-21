@@ -1,5 +1,6 @@
-"""Optional Task: Underwater Gate Detection (YOLO11s-pose), ROI Sub-Pixel Huber Pipe
-Refinement, Temporal Tracking/Smoothing, Optical-Axis Depth (Z), and Azimuth (theta).
+"""Optional Task: Underwater Gate Detection (5-Class Local Elbow-Corner YOLO11s or YOLO11s-pose),
+Optional ROI Sub-Pixel Huber Pipe Refinement, Temporal Tracking/Smoothing,
+Optical-Axis Depth (Z), and Azimuth (theta).
 
 Camera Intrinsics (AquaVision Simulator, 1280x720, HFOV = 80 deg, square pixels):
     fx = fy = 640 / tan(40 deg) = 762.722 px
@@ -13,7 +14,7 @@ Formulas (near-frontal pinhole approximation):
     Z_h   = fy * 1.2 / h
     theta = degrees(atan((u - cx) / fx))   # positive to the right
 
-Pass --raw to disable ROI sub-pixel refinement and temporal smoothing (pure YOLO output).
+Pass --raw to disable ROI sub-pixel refinement and temporal smoothing (pure single-frame YOLO output).
 """
 import argparse
 import math
@@ -231,6 +232,74 @@ class GateTracker:
         return [(tr["conf"], tr["pts"]) for tr in self.tracks]
 
 
+def extract_gates_from_5class(res, conf_gate: float = 0.45, conf_corner: float = 0.25):
+    """Assemble 4-corner quads from 5-class local elbow-corner YOLO detections:
+    class 0: gate, 1: corner_tl, 2: corner_tr, 3: corner_br, 4: corner_bl.
+    Pure single-frame neural localization using each corner box center (cx, cy).
+    """
+    if res.boxes is None or len(res.boxes) == 0:
+        return []
+
+    gates = []
+    corners = {1: [], 2: [], 3: [], 4: []}
+    for b in res.boxes:
+        cls_id = int(b.cls.item())
+        conf = float(b.conf.item())
+        x1, y1, x2, y2 = b.xyxy[0].tolist()
+        if cls_id == 0 and conf >= conf_gate:
+            gates.append((conf, x1, y1, x2, y2))
+        elif cls_id in corners and conf >= conf_corner:
+            corners[cls_id].append((conf, 0.5 * (x1 + x2), 0.5 * (y1 + y2)))
+
+    out = []
+    for gconf, gx1, gy1, gx2, gy2 in gates:
+        gw, gh = max(gx2 - gx1, 1.0), max(gy2 - gy1, 1.0)
+        expected = [
+            (gx1, gy1),  # 0: tl (cls 1)
+            (gx2, gy1),  # 1: tr (cls 2)
+            (gx2, gy2),  # 2: br (cls 3)
+            (gx1, gy2),  # 3: bl (cls 4)
+        ]
+        max_r = max(35.0, 0.30 * max(gw, gh))
+        matched = {}
+        for idx in range(4):
+            ex, ey = expected[idx]
+            best_score, best_pt = -1e9, None
+            for cconf, cx_k, cy_k in corners[idx + 1]:
+                dist = math.hypot(cx_k - ex, cy_k - ey)
+                if dist <= max_r:
+                    score = cconf - 0.5 * (dist / max(gw, gh))
+                    if score > best_score:
+                        best_score = score
+                        best_pt = np.array([cx_k, cy_k], dtype=np.float32)
+            if best_pt is not None:
+                matched[idx] = best_pt
+
+        if len(matched) == 4:
+            pts = np.stack([matched[0], matched[1], matched[2], matched[3]], axis=0)
+        elif len(matched) == 3:
+            # Reconstruct 1 occluded corner via parallelogram geometry
+            if 0 not in matched:
+                matched[0] = matched[1] + matched[3] - matched[2]
+            elif 1 not in matched:
+                matched[1] = matched[0] + matched[2] - matched[3]
+            elif 2 not in matched:
+                matched[2] = matched[1] + matched[3] - matched[0]
+            elif 3 not in matched:
+                matched[3] = matched[0] + matched[2] - matched[1]
+            pts = np.stack([matched[0], matched[1], matched[2], matched[3]], axis=0)
+        else:
+            pts = np.array([[gx1, gy1], [gx2, gy1], [gx2, gy2], [gx1, gy2]], dtype=np.float32)
+
+        # Basic geometric sanity check
+        if not (pts[0, 0] < pts[1, 0] - 20 and pts[3, 0] < pts[2, 0] - 20 and
+                pts[0, 1] < pts[3, 1] - 15 and pts[1, 1] < pts[2, 1] - 15):
+            pts = np.array([[gx1, gy1], [gx2, gy1], [gx2, gy2], [gx1, gy2]], dtype=np.float32)
+
+        out.append((gconf, pts))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description="AquaVision Gate Detection, Depth & Azimuth Inference")
     ap.add_argument("--model", default="optional_gate/weights/gate_best.pt", help="Path to gate YOLO-pose weights")
@@ -240,11 +309,14 @@ def main():
     ap.add_argument("--conf", type=float, default=0.35)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--raw", action="store_true", help="Disable ROI Huber corner snap and temporal smoothing")
+    ap.add_argument("--all-gates", action="store_true", help="Show distant/edge-clipped background gates too (default: foreground complete gates only)")
     ap.add_argument("--show", action="store_true")
     args = ap.parse_args()
 
     device = resolve_device(args.device)
     model = YOLO(args.model)
+    is_5class = isinstance(model.names, dict) and len(model.names) >= 5 and getattr(model, "task", "detect") == "detect"
+    pred_conf = min(args.conf, 0.20) if is_5class else args.conf
 
     src = int(args.source) if args.source.isdigit() else args.source
     cap = cv2.VideoCapture(src)
@@ -263,7 +335,7 @@ def main():
         out_path.parent.mkdir(parents=True, exist_ok=True)
         writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), out_fps, (W, H))
 
-    model.predict(np.zeros((H, W, 3), dtype=np.uint8), imgsz=args.imgsz, conf=args.conf, device=device, verbose=False)
+    model.predict(np.zeros((H, W, 3), dtype=np.uint8), imgsz=args.imgsz, conf=pred_conf, device=device, verbose=False)
     tracker = GateTracker(max_miss=5)
 
     frame_idx = 0
@@ -276,23 +348,40 @@ def main():
             if not ret:
                 break
             t0 = time.perf_counter()
-            res = model.predict(frame, imgsz=args.imgsz, conf=args.conf, iou=0.45, device=device, verbose=False)[0]
+            res = model.predict(frame, imgsz=args.imgsz, conf=pred_conf, iou=0.45, device=device, verbose=False)[0]
 
             raw_dets = []
-            has_kpts = res.keypoints is not None and res.keypoints.xy is not None and len(res.keypoints.xy) > 0
-            if res.boxes is not None and len(res.boxes) > 0:
-                for idx_b, b in enumerate(res.boxes):
-                    conf = float(b.conf.item())
-                    x1, y1, x2, y2 = b.xyxy[0].tolist()
-                    if has_kpts and idx_b < len(res.keypoints.xy):
-                        pts = res.keypoints.xy[idx_b].cpu().numpy().astype(np.float32)
-                        if pts.shape != (4, 2) or not np.all(pts > 0):
+            if is_5class:
+                candidates = extract_gates_from_5class(res, conf_gate=args.conf, conf_corner=0.20)
+            else:
+                candidates = []
+                has_kpts = res.keypoints is not None and res.keypoints.xy is not None and len(res.keypoints.xy) > 0
+                if res.boxes is not None and len(res.boxes) > 0:
+                    for idx_b, b in enumerate(res.boxes):
+                        conf = float(b.conf.item())
+                        x1, y1, x2, y2 = b.xyxy[0].tolist()
+                        if has_kpts and idx_b < len(res.keypoints.xy):
+                            pts = res.keypoints.xy[idx_b].cpu().numpy().astype(np.float32)
+                            if pts.shape != (4, 2) or not np.all(pts > 0):
+                                pts = np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=np.float32)
+                        else:
                             pts = np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=np.float32)
-                    else:
-                        pts = np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=np.float32)
-                    if not args.raw:
-                        pts = refine_gate_corners_roi(frame, pts)
-                    raw_dets.append((conf, pts))
+                        candidates.append((conf, pts))
+
+            for conf, pts in candidates:
+                # Filter edge-clipped & ultra-distant background gates unless --all-gates is passed
+                if not args.all_gates:
+                    px1, py1 = float(pts[:, 0].min()), float(pts[:, 1].min())
+                    px2, py2 = float(pts[:, 0].max()), float(pts[:, 1].max())
+                    gw_p, gh_p = px2 - px1, py2 - py1
+                    # Reject gates clipped at viewport border or too small/far (> ~5.5m)
+                    if px1 < 18 or px2 > W - 18 or py1 < 12 or py2 > H - 12:
+                        continue
+                    if gw_p < 180 or gh_p < 140:
+                        continue
+                if not args.raw:
+                    pts = refine_gate_corners_roi(frame, pts)
+                raw_dets.append((conf, pts))
 
             final_dets = raw_dets if args.raw else tracker.update(raw_dets)
             infer_ms = (time.perf_counter() - t0) * 1000.0

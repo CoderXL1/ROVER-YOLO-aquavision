@@ -1,10 +1,10 @@
-task: pose
+task: detect
 mode: train
-model: yolo11s-pose.pt
-data: optional_gate/data_v2.yaml
-epochs: 50
+model: yolo11s.pt
+data: optional_gate/data_corners.yaml
+epochs: 35
 time: null
-patience: 15
+patience: 12
 batch: 16
 imgsz: 640
 save: true
@@ -13,7 +13,7 @@ cache: ram
 device: mps
 workers: 4
 project: runs/gate
-name: yolo11s_pose_v2
+name: yolo11s_corners_640
 exist_ok: true
 pretrained: true
 cls_remap: true
@@ -85,7 +85,7 @@ box: 7.5
 cls: 0.5
 cls_pw: 0.0
 dfl: 1.5
-pose: 18.0
+pose: 12.0
 kobj: 1.0
 rle: 1.0
 angle: 1.0
@@ -102,7 +102,7 @@ scale: 0.5
 shear: 0.0
 perspective: 0.0
 flipud: 0.0
-fliplr: 0.5
+fliplr: 0.0
 bgr: 0.0
 mosaic: 1.0
 mixup: 0.0
@@ -113,4 +113,4 @@ auto_augment: randaugment
 erasing: 0.4
 cfg: null
 tracker: ultralytics-tracker.yaml
-save_dir: /Users/leoxia/.gemini/antigravity/scratch/aquavision-yolo/runs/pose/runs/gate/yolo11s_pose_v2
+save_dir: /Users/leoxia/.gemini/antigravity/scratch/aquavision-yolo/runs/detect/runs/gate/yolo11s_corners_640

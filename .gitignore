@@ -33,10 +33,16 @@ optional_gate/dataset*/labels/
 !datasets/digits/data.yaml
 !datasets/digits_v2/data.yaml
 !datasets/digits_v2/data_ood.yaml
+!datasets/digits_v3/data.yaml
+!datasets/digits_v4/data.yaml
 !optional_gate/data.yaml
 !optional_gate/data_v2.yaml
+!optional_gate/data_corners.yaml
 !weights/best.pt
 !optional_gate/weights/gate_best.pt
 !outputs/digits_demo_full.mp4
 !outputs/digits_demo_oblique_stress.mp4
+!outputs/digits_demo_180_reverse.mp4
 !optional_gate/outputs/gate_demo_full.mp4
+outputs/digits_180_reverse_v3_before.mp4
+outputs/*_tmp.mp4

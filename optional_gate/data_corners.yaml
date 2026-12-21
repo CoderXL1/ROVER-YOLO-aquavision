@@ -1,0 +1,11 @@
+# AquaVision Gate + 4 Local Elbow-Corner Single-Stage YOLO Dataset
+path: optional_gate/dataset_corners
+train: images/train
+val: images/val
+
+names:
+  0: gate
+  1: corner_tl
+  2: corner_tr
+  3: corner_br
+  4: corner_bl
