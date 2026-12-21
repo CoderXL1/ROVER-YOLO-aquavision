@@ -49,18 +49,21 @@ ROVER-YOLO-aquavision/
 │   ├── ood_stress_examples.jpg        # 未见字体 + 360° + 强水波域外压力测试样本示例
 │   ├── digit_error_cases.jpg          # 测试集典型错误案例可视化
 │   └── digits/
-│       ├── results.svg                # v3 训练/验证损失与 mAP 曲线
-│       ├── args.yaml                  # v3 最终训练配置
-│       ├── confusion_matrix.png       # 独立测试集工作阈值混淆矩阵（conf=0.35, IoU=0.50）
-│       ├── BoxPR_curve.svg            # PR 曲线
-│       └── demo_video_preview.jpg     # 完整推理演示视频关键帧拼图
+│       ├── results.svg                # v4 训练/验证损失与 mAP 曲线
+│       ├── args.yaml                  # v4 最终训练配置
+│       ├── confusion_matrix.png       # v4 独立测试集工作阈值混淆矩阵（conf=0.35, IoU=0.50）
+│       ├── BoxPR_curve.svg            # v4 验证集 PR 曲线
+│       ├── labels_dist.jpg            # v4 训练集类别与边界框尺度分布
+│       └── demo_video_preview.jpg     # v4 完整推理演示视频关键帧拼图
 └── optional_gate/                     # 选做任务：门框 4 角点精准锁框、测距与方位角
     ├── README.md
-    ├── data_v2.yaml
+    ├── data_corners.yaml              # 5 类局部弯头角点数据集配置（最终）
+    ├── data_v2.yaml                   # 历史 YOLO-pose 对比配置
     ├── extract_exact_gate_gt.py       # 纯 OpenCV Huber 直线拟合亚像素 4 角点真标签 + 3D 合成器
-    ├── infer_gate.py                  # 单层 4 角点实时测距与方位角推理脚本
-    ├── weights/gate_best.pt           # YOLO11s-pose 最终权重（19 MB）
-    ├── outputs/gate_demo_full.mp4     # 完整门框演示视频（840 帧, H.264, 68 FPS）
+    ├── build_corner_dataset.py        # 5 类局部弯头角点数据集构建脚本
+    ├── infer_gate.py                  # 5 类局部角点 + 测距与方位角实时推理脚本
+    ├── weights/gate_best.pt           # 5 类局部弯头 YOLO11s 最终权重（18.3 MB）
+    ├── outputs/gate_demo_full.mp4     # 完整门框演示视频（840 帧, H.264, 51.2 FPS / --raw 58.8 FPS）
     └── assets/
 ```
 
@@ -154,7 +157,7 @@ yolo detect train \
 
 ---
 
-## 五、验证集消融对比与 v1 → v2 迭代验证
+## 五、验证集消融对比与版本迭代验证
 
 ### 1. 独立浑浊验证集消融（`val_01_turbid`，121 图 / 125 框）
 
@@ -163,7 +166,8 @@ yolo detect train \
 | `YOLO11n @ 640`（v1 仅仿真） | 0.935 | 0.941 | 0.993 | 0.901 | 9.10 | 109.9 |
 | `YOLO11s @ 416`（v1 仅仿真） | 0.934 | 0.958 | 0.994 | 0.863 | 11.00 | 90.9 |
 | `YOLO11s @ 640`（v1 仅仿真） | 0.978 | 0.969 | 0.993 | 0.882 | 9.80 | 102.0 |
-| **`YOLO11s @ 832`（v2 仿真 + 多字体 DR）** | **0.979** | **0.976** | **0.994** | **0.880** | **15.75** | **63.5** |
+| `YOLO11s @ 832`（v2 仿真 + 多字体 DR） | 0.979 | 0.976 | 0.994 | 0.880 | 15.75 | 63.5 |
+| **`YOLO11s @ 832`（v4 最终：0°/180° 双向强化）** | **0.975** | **0.969** | **0.993** | **0.880** | **14.60** | **68.5** |
 
 ### 2. 域外泛化压测对比（v1 仅仿真 vs v2 强域随机化）
 在 **120 张（261 框）未见字体 + 360° 任意旋转 + 强水波折射/浑浊** 的 `ood_stress` 域外压力测试集上：
@@ -214,7 +218,9 @@ python scripts/eval_digits.py \
 
 ![典型错误案例](assets/digit_error_cases.jpg)
 
-> **错误案例说明**：图中左上格为真实错分类（号牌 `5` 在画幅底边被截断超过 50% 后以低置信度误判为 `4`）；其余部分标为 `FP` 的红框实际为模型正确检出的真实号牌（因早期种子轨迹跟踪在极少数边缘帧漏跟而被保守计入 FP）。
+> **v4 典型错误案例说明**：
+> - **漏检（绿框 `Missed`）**：左上 `f0060`（号牌 `5` 在画幅底边被截断超 60%）、左下 `f0117`（底边截断 `3`）及右上 `f0111`（远距小目标 `3` 置信度略低于 `0.35`）；
+> - **误检（红框 `FP`）**：右下 `f0168` 为池底边缘残片被低置信度（`0.49`）误检为 `1`；而中上 `f0099`（`3, 0.65`）与中下 `f0156`（`8, 0.53`）实际均为模型正确检出的真实号牌（因早期种子跟踪在个别入镜/边缘帧漏标而被保守计入 FP）。
 
 ---
 
@@ -229,11 +235,11 @@ python infer_video.py \
   --imgsz 832 --conf 0.35 --device auto
 ```
 
-- **主完整推理视频（0° 正向往返）**：[`outputs/digits_demo_full.mp4`](outputs/digits_demo_full.mp4)（1,096 帧，H.264，0–9 全部稳定检出）
+- **主完整推理视频（0° 正向往返）**：[`outputs/digits_demo_full.mp4`](outputs/digits_demo_full.mp4)（1,096 帧，H.264 10 MB，实时 **58.4 FPS**，0–9 全部稳定检出，含 **320 帧多数字同框**）
   - 对应无标注原始测试视频：[`raw_test_videos/digits_demo_raw.webm`](raw_test_videos/digits_demo_raw.webm)
-- **180° 反向巡游完整演示视频（专项验证倒置 `6/9` 下划线辨识）**：[`outputs/digits_demo_180_reverse.mp4`](outputs/digits_demo_180_reverse.mp4)（631 帧，H.264 5.4 MB，实时 **59.0 FPS**，从 `7.7 m → 0.0 m` 反向倒置穿越全部 0–9 号牌，0–9 全检出）
+- **180° 反向巡游完整演示视频（专项验证倒置 `6/9` 下划线辨识）**：[`outputs/digits_demo_180_reverse.mp4`](outputs/digits_demo_180_reverse.mp4)（631 帧，H.264 5.4 MB，实时 **59.0 FPS**，从 `7.7 m → 0.0 m` 反向倒置穿越全部 0–9 号牌，0–9 全检出，含 **45 帧多数字同框**）
   - 对应无标注原始测试视频：[`raw_test_videos/digits_180_reverse_raw.webm`](raw_test_videos/digits_180_reverse_raw.webm)
-- **多视角/多能见度倾斜压力测试完整视频**：[`outputs/digits_demo_oblique_stress.mp4`](outputs/digits_demo_oblique_stress.mp4)（1,502 帧，H.264，连续展示前视清水/浑浊 + 下视大俯仰弱光 + 180° 倒看）
+- **多视角/多能见度倾斜压力测试完整视频**：[`outputs/digits_demo_oblique_stress.mp4`](outputs/digits_demo_oblique_stress.mp4)（1,502 帧，H.264 14 MB，实时 **58.5 FPS**，0–9 全检出，含 **840 帧多数字同框**，连续展示前视清水/浑浊 + 下视大俯仰弱光 + 180° 倒看）
   - 对应无标注原始测试视频：[`raw_test_videos/digits_oblique_stress_raw.mp4`](raw_test_videos/digits_oblique_stress_raw.mp4)
 
 ![完整推理演示视频预览](assets/digits/demo_video_preview.jpg)
